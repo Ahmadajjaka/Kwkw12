@@ -1,0 +1,90 @@
+
+name: Unzip ZIP into Repository
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_path:
+        description: ZIP file path
+        required: true
+        default: "untitled (2) (3).zip"
+      delete_zip:
+        description: Delete ZIP after extraction
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract ZIP safely
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, shutil, stat
+
+          archive = pathlib.Path("untitled (2) (3).zip")
+          if not archive.exists():
+              raise SystemExit("ZIP not found")
+
+          temp = pathlib.Path(".unzip-temp")
+          temp.mkdir(exist_ok=True)
+
+          with zipfile.ZipFile(archive) as z:
+              for item in z.infolist():
+                  name = item.filename.replace("\\", "/")
+                  p = pathlib.PurePosixPath(name)
+                  mode = item.external_attr >> 16
+
+                  if p.is_absolute() or ".." in p.parts:
+                      raise SystemExit("Unsafe ZIP path")
+                  if stat.S_ISLNK(mode):
+                      raise SystemExit("ZIP symlink rejected")
+                  if not p.parts or p.parts[0] in (".git", ".github"):
+                      continue
+
+                  target = temp.joinpath(*p.parts)
+                  if item.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with z.open(item) as src, open(target, "wb") as dst:
+                          shutil.copyfileobj(src, dst)
+
+          items = list(temp.iterdir())
+          if len(items) == 1 and items[0].is_dir():
+              source = items[0]
+          else:
+              source = temp
+
+          for item in source.iterdir():
+              dest = pathlib.Path(item.name)
+              if dest.exists() and dest.is_dir() and item.is_dir():
+                  shutil.copytree(item, dest, dirs_exist_ok=True)
+              elif dest.exists():
+                  raise SystemExit(f"Conflict: {dest}")
+              else:
+                  shutil.move(str(item), str(dest))
+
+          shutil.rmtree(temp, ignore_errors=True)
+          print("Extraction completed successfully")
+          PY
+
+      - name: Optionally delete ZIP
+        if: inputs.delete_zip
+        run: rm -f "untitled (2) (3).zip"
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (
+            git commit -m "Extract ZIP archive"
+            git push
+          )
