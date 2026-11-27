@@ -1,0 +1,699 @@
+/*
+ * متجر خردوات مامو — بإدارة أحمد نوار
+ * شاشة Splash ثلاثية الأبعاد + شاشة تسجيل دخول (Jetpack Compose)
+ *
+ * المتطلبات في app/build.gradle(.kts):
+ *   implementation(platform("androidx.compose:compose-bom:2024.09.00"))
+ *   implementation("androidx.compose.ui:ui")
+ *   implementation("androidx.compose.material3:material3")
+ *   implementation("androidx.compose.foundation:foundation")
+ *   implementation("androidx.activity:activity-compose:1.9.2")
+ *
+ * ضع هذا الملف في: app/src/main/java/com/mamo/hardware/MamoSplashLogin.kt
+ * وفي AndroidManifest اجعل MainActivity هي الـ LAUNCHER.
+ */
+package com.mamo.hardware
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+/* ───────────────────────── Activity ───────────────────────── */
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    MamoApp()
+                }
+            }
+        }
+    }
+}
+
+/* ───────────────────────── Colors ───────────────────────── */
+
+private val Gold = Color(0xFFFFC857)
+private val GoldDeep = Color(0xFFE08E0B)
+private val Cyan = Color(0xFF4FD1FF)
+private val Violet = Color(0xFF7C5CFF)
+
+/* ───────────────────────── Root ───────────────────────── */
+
+@Composable
+fun MamoApp() {
+    var showLogin by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(4200)
+        showLogin = true
+    }
+    // عند الانتقال لشاشة الدخول تتحرك الكواكب قليلاً (بارالاكس)
+    val shift by animateFloatAsState(
+        targetValue = if (showLogin) 1f else 0f,
+        animationSpec = tween(1600, easing = FastOutSlowInEasing),
+        label = "shift"
+    )
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        SpaceBackground(shift)
+        AnimatedContent(
+            targetState = showLogin,
+            transitionSpec = {
+                (fadeIn(tween(900, 300)) + scaleIn(tween(900, 300), initialScale = 0.92f)) togetherWith
+                        (fadeOut(tween(600)) + scaleOut(tween(600), targetScale = 1.12f))
+            },
+            label = "root"
+        ) { login ->
+            if (login) LoginScreen() else SplashScreen()
+        }
+    }
+}
+
+/* ───────────────────────── Space background ───────────────────────── */
+
+private data class Star(
+    val x: Float, val y: Float, val r: Float,
+    val drift: Int, val twinkle: Int, val phase: Float, val color: Color
+)
+
+@Composable
+fun SpaceBackground(shift: Float) {
+    val stars = remember {
+        val rnd = Random(7)
+        val palette = listOf(Color.White, Color(0xFFBFD8FF), Color(0xFFFFE9B8), Color(0xFFFFC9E3))
+        List(260) {
+            Star(
+                x = rnd.nextFloat(), y = rnd.nextFloat(),
+                r = 0.4f + rnd.nextFloat() * 1.7f,
+                drift = 1 + rnd.nextInt(3),
+                twinkle = 8 + rnd.nextInt(22),
+                phase = rnd.nextFloat(),
+                color = palette[rnd.nextInt(palette.size)]
+            )
+        }
+    }
+    val inf = rememberInfiniteTransition(label = "space")
+    val t by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(60000, easing = LinearEasing)), label = "t")
+    val spin by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(45000, easing = LinearEasing)), label = "spin")
+    val shoot by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "shoot")
+    val orbit by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "orbit")
+
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+
+        // السماء
+        drawRect(
+            Brush.verticalGradient(
+                listOf(Color(0xFF01020A), Color(0xFF080D2B), Color(0xFF1A0B33), Color(0xFF05060F))
+            )
+        )
+        // سديم (Nebula)
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Violet.copy(alpha = 0.28f), Color.Transparent),
+                center = Offset(w * 0.15f, h * 0.28f), radius = w * 0.85f
+            ), radius = w * 0.85f, center = Offset(w * 0.15f, h * 0.28f)
+        )
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Cyan.copy(alpha = 0.18f), Color.Transparent),
+                center = Offset(w * 0.9f, h * 0.75f), radius = w * 0.9f
+            ), radius = w * 0.9f, center = Offset(w * 0.9f, h * 0.75f)
+        )
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Color(0xFFFF4F9A).copy(alpha = 0.10f), Color.Transparent),
+                center = Offset(w * 0.55f, h * 0.55f), radius = w * 0.7f
+            ), radius = w * 0.7f, center = Offset(w * 0.55f, h * 0.55f)
+        )
+
+        // النجوم (بارالاكس + وميض)
+        for (s in stars) {
+            val yy = ((s.y + t * s.drift) % 1f) * h
+            val xx = s.x * w + shift * s.drift * 14f
+            val a = 0.35f + 0.65f * (0.5f + 0.5f * sin(2f * PI.toFloat() * (t * s.twinkle + s.phase)))
+            drawCircle(s.color.copy(alpha = a * 0.25f), s.r * 3.2f, Offset(xx, yy))
+            drawCircle(s.color.copy(alpha = a), s.r, Offset(xx, yy))
+        }
+
+        // شهاب
+        if (shoot < 0.22f) {
+            val p = shoot / 0.22f
+            val start = Offset(w * (0.95f - 0.5f * p), h * (0.06f + 0.30f * p))
+            val tail = Offset(start.x + w * 0.22f, start.y - h * 0.09f)
+            drawLine(
+                Brush.linearGradient(listOf(Color.White.copy(alpha = 1f - p * 0.4f), Color.Transparent), start, tail),
+                start, tail, strokeWidth = 3.5f, cap = StrokeCap.Round
+            )
+            drawCircle(Color.White, 3.5f, start)
+        }
+
+        // كوكب كبير بحلقات (زحل)
+        val ringPlanet = Offset(w * (0.80f + shift * 0.10f), h * (0.17f - shift * 0.05f))
+        drawPlanet(
+            c = ringPlanet, r = w * 0.17f,
+            light = Color(0xFFFFE2A6), mid = Color(0xFFD9965B), dark = Color(0xFF4A2A18),
+            glow = Color(0xFFFFB347), spin = spin, ring = true
+        )
+
+        // كوكب أزرق كبير (أسفل اليسار)
+        val blue = Offset(w * (0.10f - shift * 0.08f), h * (0.86f + shift * 0.03f))
+        drawPlanet(
+            c = blue, r = w * 0.30f,
+            light = Color(0xFF9BE7FF), mid = Color(0xFF2F7BE0), dark = Color(0xFF07163A),
+            glow = Cyan, spin = spin * 2f, ring = false
+        )
+
+        // قمر يدور حول الكوكب الأزرق
+        val ang = orbit * 2f * PI.toFloat()
+        val moonPos = Offset(blue.x + cos(ang) * w * 0.46f, blue.y - sin(ang) * w * 0.16f - w * 0.10f)
+        val behind = sin(ang) < 0
+        if (!behind) {
+            drawPlanet(
+                c = moonPos, r = w * 0.045f,
+                light = Color(0xFFF4F4F4), mid = Color(0xFF9A9A9F), dark = Color(0xFF2B2B30),
+                glow = Color.White, spin = spin * 4f, ring = false, glowAlpha = 0.12f
+            )
+        }
+
+        // كوكب أحمر صغير
+        val red = Offset(w * (0.22f + shift * 0.05f), h * 0.12f)
+        drawPlanet(
+            c = red, r = w * 0.06f,
+            light = Color(0xFFFFB199), mid = Color(0xFFD1452B), dark = Color(0xFF3A0D07),
+            glow = Color(0xFFFF6A3D), spin = spin * 3f, ring = false, glowAlpha = 0.25f
+        )
+    }
+}
+
+/** رسم كوكب بإضاءة واقعية: كرة + ظل + غيوم + هالة + حلقات خلفية/أمامية */
+private fun DrawScope.drawPlanet(
+    c: Offset, r: Float,
+    light: Color, mid: Color, dark: Color, glow: Color,
+    spin: Float, ring: Boolean, glowAlpha: Float = 0.35f
+) {
+    // الهالة الجوية
+    drawCircle(
+        Brush.radialGradient(
+            listOf(glow.copy(alpha = glowAlpha), glow.copy(alpha = glowAlpha * 0.35f), Color.Transparent),
+            center = c, radius = r * 1.7f
+        ), r * 1.7f, c
+    )
+
+    val rw = r * 3.3f
+    val rh = r * 0.85f
+    val tl = Offset(c.x - rw / 2, c.y - rh / 2)
+
+    // الحلقات - النصف الخلفي
+    if (ring) {
+        rotate(-18f, c) {
+            drawArc(Color(0xFFE8C88A).copy(alpha = 0.55f), 180f, 180f, false, tl, Size(rw, rh), style = Stroke(r * 0.26f))
+            drawArc(Color(0xFFFFF1CC).copy(alpha = 0.55f), 180f, 180f, false, tl, Size(rw * 1.12f, rh * 1.12f)
+                .let { it }, style = Stroke(r * 0.07f))
+        }
+    }
+
+    // الكرة
+    drawCircle(
+        Brush.radialGradient(
+            listOf(light, mid, dark),
+            center = Offset(c.x - r * 0.38f, c.y - r * 0.38f), radius = r * 1.7f
+        ), r, c
+    )
+
+    // سحب/نطاقات تدور
+    val clip = Path().apply { addOval(Rect(c, r)) }
+    clipPath(clip) {
+        for (k in 0 until 6) {
+            val px = ((k * 0.19f + spin) % 1f - 0.5f) * 2.6f * r
+            val py = (k / 5f - 0.5f) * 1.5f * r
+            drawOval(
+                Color.White.copy(alpha = 0.10f),
+                Offset(c.x + px - r * 0.5f, c.y + py - r * 0.06f), Size(r * 1.0f, r * 0.12f)
+            )
+            drawOval(
+                Color.Black.copy(alpha = 0.10f),
+                Offset(c.x - px * 0.7f - r * 0.4f, c.y + py * 0.8f), Size(r * 0.8f, r * 0.1f)
+            )
+        }
+        // ظل الطرف المظلم (terminator)
+        drawRect(
+            Brush.radialGradient(
+                0.0f to Color.Transparent,
+                0.55f to Color.Transparent,
+                1.0f to Color.Black.copy(alpha = 0.82f),
+                center = Offset(c.x - r * 0.45f, c.y - r * 0.45f), radius = r * 1.75f
+            ),
+            Offset(c.x - r, c.y - r), Size(r * 2, r * 2)
+        )
+    }
+    // حافة مضيئة
+    drawCircle(
+        Brush.radialGradient(
+            0.80f to Color.Transparent, 1f to glow.copy(alpha = 0.35f),
+            center = c, radius = r
+        ), r, c
+    )
+
+    // الحلقات - النصف الأمامي
+    if (ring) {
+        rotate(-18f, c) {
+            drawArc(Color(0xFFE8C88A).copy(alpha = 0.85f), 0f, 180f, false, tl, Size(rw, rh), style = Stroke(r * 0.26f))
+            drawArc(Color(0xFFFFF1CC).copy(alpha = 0.8f), 0f, 180f, false, tl, Size(rw * 1.12f, rh * 1.12f)
+                .let { it }, style = Stroke(r * 0.07f))
+        }
+    }
+}
+
+/* ───────────────────────── Gear logo (3D) ───────────────────────── */
+
+@Composable
+fun GearLogo(size: Dp, modifier: Modifier = Modifier) {
+    val inf = rememberInfiniteTransition(label = "gear")
+    val a by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "a")
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = center
+            val R = this.size.minDimension / 2f * 0.92f
+            // توهج خلف الشعار
+            drawCircle(
+                Brush.radialGradient(listOf(Gold.copy(alpha = 0.45f), Color.Transparent), c, R * 1.5f),
+                R * 1.5f, c
+            )
+            val teeth = 10
+            val step = (2 * PI / teeth).toFloat()
+            fun pt(ang: Float, rad: Float) = Offset(c.x + cos(ang) * rad, c.y + sin(ang) * rad)
+            val path = Path().apply {
+                for (i in 0 until teeth) {
+                    val a0 = i * step
+                    val p = listOf(
+                        pt(a0, R * 0.80f), pt(a0 + step * 0.12f, R), pt(a0 + step * 0.45f, R), pt(a0 + step * 0.57f, R * 0.80f)
+                    )
+                    if (i == 0) moveTo(p[0].x, p[0].y) else lineTo(p[0].x, p[0].y)
+                    lineTo(p[1].x, p[1].y); lineTo(p[2].x, p[2].y); lineTo(p[3].x, p[3].y)
+                }
+                close()
+            }
+            rotate(a, c) {
+                // الجسم المعدني
+                drawPath(
+                    path,
+                    Brush.sweepGradient(
+                        listOf(
+                            Color(0xFFFFF3C4), GoldDeep, Color(0xFF7A4A05), Gold,
+                            Color(0xFFFFF3C4), GoldDeep, Color(0xFF7A4A05), Gold, Color(0xFFFFF3C4)
+                        ), c
+                    )
+                )
+                drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(2.5f))
+            }
+            // الحلقة الداخلية البارزة
+            drawCircle(
+                Brush.linearGradient(listOf(Color(0xFFFFF3C4), Color(0xFF8A5206)), Offset(c.x - R, c.y - R), Offset(c.x + R, c.y + R)),
+                R * 0.62f, c
+            )
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(Color(0xFF1B1F4A), Color(0xFF05061A)),
+                    Offset(c.x - R * 0.2f, c.y - R * 0.2f), R * 0.7f
+                ), R * 0.52f, c
+            )
+            drawCircle(Gold.copy(alpha = 0.6f), R * 0.52f, c, style = Stroke(2f))
+            // لمعة زجاجية
+            drawArc(
+                Color.White.copy(alpha = 0.22f), 200f, 90f, false,
+                Offset(c.x - R * 0.48f, c.y - R * 0.48f), Size(R * 0.96f, R * 0.96f), style = Stroke(R * 0.05f, cap = StrokeCap.Round)
+            )
+        }
+        Text(
+            "م",
+            style = TextStyle(
+                brush = Brush.verticalGradient(listOf(Color(0xFFFFF3C4), Gold, GoldDeep)),
+                fontSize = (size.value * 0.42f).sp,
+                fontWeight = FontWeight.Black
+            )
+        )
+    }
+}
+
+/* ───────────────────────── Splash ───────────────────────── */
+
+@Composable
+fun SplashScreen() {
+    val logoIn = remember { Animatable(0f) }
+    val titleIn = remember { Animatable(0f) }
+    val subIn = remember { Animatable(0f) }
+    val creditIn = remember { Animatable(0f) }
+    val progress = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        logoIn.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(Unit) { delay(900); titleIn.animateTo(1f, tween(900)) }
+    LaunchedEffect(Unit) { delay(1500); subIn.animateTo(1f, tween(900)) }
+    LaunchedEffect(Unit) { delay(2100); creditIn.animateTo(1f, tween(900)) }
+    LaunchedEffect(Unit) { delay(600); progress.animateTo(1f, tween(3400, easing = FastOutSlowInEasing)) }
+
+    val inf = rememberInfiniteTransition(label = "logo")
+    val sway by inf.animateFloat(
+        -14f, 14f, infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sway"
+    )
+    val bob by inf.animateFloat(
+        -8f, 8f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob"
+    )
+
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        // الشعار ثلاثي الأبعاد: دخول بدوران ثم تأرجح مستمر
+        GearLogo(
+            size = 170.dp,
+            modifier = Modifier.graphicsLayer {
+                val entry = 1f - logoIn.value
+                rotationY = entry * -540f + sway
+                rotationX = sway * 0.35f
+                scaleX = 0.3f + 0.7f * logoIn.value
+                scaleY = 0.3f + 0.7f * logoIn.value
+                alpha = logoIn.value
+                translationY = bob * density
+                cameraDistance = 14f * density
+            }
+        )
+        Spacer(Modifier.height(26.dp))
+
+        Text(
+            "مامو",
+            modifier = Modifier.graphicsLayer {
+                alpha = titleIn.value
+                translationY = (1f - titleIn.value) * 40f
+                rotationX = (1f - titleIn.value) * 60f
+                cameraDistance = 12f * density
+            },
+            style = TextStyle(
+                brush = Brush.horizontalGradient(listOf(Color(0xFFFFF3C4), Gold, GoldDeep, Gold)),
+                fontSize = 54.sp, fontWeight = FontWeight.Black
+            ),
+            textAlign = TextAlign.Center
+        )
+        Text(
+            "متجر خردوات",
+            modifier = Modifier.alpha(subIn.value).graphicsLayer { translationY = (1f - subIn.value) * 24f },
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 22.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp
+        )
+        Spacer(Modifier.height(36.dp))
+
+        // شريط تحميل متوهج
+        Canvas(Modifier.width(220.dp).height(8.dp).alpha(subIn.value)) {
+            drawRoundRect(Color.White.copy(alpha = 0.12f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f))
+            val wFill = size.width * progress.value
+            drawRoundRect(
+                Brush.horizontalGradient(listOf(Cyan, Violet, Gold)),
+                size = Size(wFill, size.height),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f)
+            )
+            drawCircle(Gold.copy(alpha = 0.55f), 14f, Offset(wFill, size.height / 2))
+        }
+        Spacer(Modifier.height(48.dp))
+
+        Text(
+            "بإدارة",
+            modifier = Modifier.alpha(creditIn.value),
+            color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp
+        )
+        Text(
+            "أحمد نوار",
+            modifier = Modifier.alpha(creditIn.value).graphicsLayer { translationY = (1f - creditIn.value) * 16f },
+            style = TextStyle(
+                brush = Brush.horizontalGradient(listOf(Cyan, Color.White, Violet)),
+                fontSize = 20.sp, fontWeight = FontWeight.Bold
+            )
+        )
+    }
+}
+
+/* ───────────────────────── Login ───────────────────────── */
+
+@Composable
+fun LoginScreen() {
+    var user by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var showPass by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    // دخول البطاقة
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, tween(1100, 200, FastOutSlowInEasing)) }
+
+    // ميلان ثلاثي الأبعاد بالسحب
+    var rx by remember { mutableFloatStateOf(0f) }
+    var ry by remember { mutableFloatStateOf(0f) }
+    val aRx by animateFloatAsState(rx, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "rx")
+    val aRy by animateFloatAsState(ry, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "ry")
+
+    // محاكاة تسجيل الدخول
+    LaunchedEffect(loading) {
+        if (loading) {
+            delay(1600)
+            loading = false
+            // TODO: انتقل هنا إلى الشاشة الرئيسية للتطبيق
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        GearLogo(
+            size = 92.dp,
+            modifier = Modifier.graphicsLayer {
+                alpha = enter.value
+                rotationY = (1f - enter.value) * 180f
+                cameraDistance = 12f * density
+            }
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "مامو",
+            modifier = Modifier.alpha(enter.value),
+            style = TextStyle(
+                brush = Brush.horizontalGradient(listOf(Color(0xFFFFF3C4), Gold, GoldDeep)),
+                fontSize = 32.sp, fontWeight = FontWeight.Black
+            )
+        )
+        Text("متجر خردوات", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.alpha(enter.value))
+        Spacer(Modifier.height(24.dp))
+
+        // بطاقة زجاجية تميل مع السحب
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = enter.value
+                    translationY = (1f - enter.value) * 160f
+                    rotationX = aRx + (1f - enter.value) * 25f
+                    rotationY = aRy
+                    cameraDistance = 14f * density
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd = { rx = 0f; ry = 0f },
+                        onDragCancel = { rx = 0f; ry = 0f }
+                    ) { _, d ->
+                        ry = (ry + d.x * 0.06f).coerceIn(-12f, 12f)
+                        rx = (rx - d.y * 0.06f).coerceIn(-12f, 12f)
+                    }
+                }
+                .clip(RoundedCornerShape(28.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f))
+                    )
+                )
+                .border(
+                    1.dp,
+                    Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Cyan.copy(alpha = 0.15f), Violet.copy(alpha = 0.45f))),
+                    RoundedCornerShape(28.dp)
+                )
+                .padding(24.dp)
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("تسجيل الدخول", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("أهلاً بك، سجّل دخولك للمتابعة", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
+                Spacer(Modifier.height(20.dp))
+
+                GlassField(
+                    value = user, onChange = { user = it; error = null },
+                    label = "اسم المستخدم", icon = { Icon(Icons.Default.Person, null, tint = Gold) },
+                    keyboardType = KeyboardType.Text
+                )
+                Spacer(Modifier.height(14.dp))
+                GlassField(
+                    value = pass, onChange = { pass = it; error = null },
+                    label = "كلمة المرور", icon = { Icon(Icons.Default.Lock, null, tint = Gold) },
+                    keyboardType = KeyboardType.Password,
+                    visual = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailing = {
+                        TextButton(onClick = { showPass = !showPass }) {
+                            Text(if (showPass) "إخفاء" else "إظهار", color = Cyan, fontSize = 12.sp)
+                        }
+                    }
+                )
+
+                error?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                }
+
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Start) {
+                    TextButton(onClick = { /* TODO: استعادة كلمة المرور */ }) {
+                        Text("نسيت كلمة المرور؟", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+
+                GlowButton(text = "دخول", loading = loading) {
+                    if (user.isBlank() || pass.isBlank()) {
+                        error = "الرجاء إدخال اسم المستخدم وكلمة المرور"
+                    } else {
+                        loading = true
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
+        Text(
+            "بإدارة أحمد نوار",
+            modifier = Modifier.alpha(enter.value),
+            color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp
+        )
+    }
+}
+
+@Composable
+private fun GlassField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    icon: @Composable () -> Unit,
+    keyboardType: KeyboardType,
+    visual: VisualTransformation = VisualTransformation.None,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        leadingIcon = icon, trailingIcon = trailing,
+        singleLine = true,
+        visualTransformation = visual,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Gold, unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+            focusedLabelColor = Gold, unfocusedLabelColor = Color.White.copy(alpha = 0.6f),
+            cursorColor = Gold,
+            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+            focusedContainerColor = Color.White.copy(alpha = 0.06f),
+            unfocusedContainerColor = Color.White.copy(alpha = 0.04f)
+        )
+    )
+}
+
+@Composable
+private fun GlowButton(text: String, loading: Boolean, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val sc by animateFloatAsState(if (pressed) 0.95f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "press")
+    val inf = rememberInfiniteTransition(label = "btn")
+    val glow by inf.animateFloat(
+        0.35f, 0.75f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow"
+    )
+    Box(
+        Modifier
+            .fillMaxWidth().height(54.dp).scale(sc)
+            .drawBehindGlow(glow)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(listOf(GoldDeep, Gold, Color(0xFFFFE08A))))
+            .clickable(interactionSource = src, indication = null, enabled = !loading) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (loading) {
+            CircularProgressIndicator(color = Color(0xFF3A2400), strokeWidth = 3.dp, modifier = Modifier.size(24.dp))
+        } else {
+            Text(text, color = Color(0xFF2B1A00), fontSize = 18.sp, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
+private fun Modifier.drawBehindGlow(alpha: Float): Modifier = this.drawBehind {
+    drawRoundRect(
+        Gold.copy(alpha = alpha * 0.35f),
+        topLeft = Offset(-6f, 6f),
+        size = Size(size.width + 12f, size.height + 6f),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(48f, 48f)
+    )
+}
